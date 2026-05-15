@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Capacitaciones 2027-2030 | Matriz + Cronograma con Firebase</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore-compat.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Inter', sans-serif;
+            background: #f0f4fc;
+            color: #1a2c3e;
+            padding: 28px 24px;
+        }
+        .dashboard-container { max-width: 1600px; margin: 0 auto; }
+        .hero {
+            background: linear-gradient(135deg, #0B2B40 0%, #1B4F6E 100%);
+            border-radius: 32px;
+            padding: 28px 36px;
+            margin-bottom: 32px;
+            color: white;
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            align-items: center;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.1);
+        }
+        .hero h1 { font-size: 1.9rem; font-weight: 800; display: flex; align-items: center; gap: 16px; }
+        .hero-stats { display: flex; gap: 30px; background: rgba(255,255,255,0.15); padding: 12px 28px; border-radius: 60px; backdrop-filter: blur(4px); }
+        .hero-stats div { text-align: center; }
+        .hero-stats .number { font-size: 1.8rem; font-weight: 800; }
+
+        .tabs { display: flex; gap: 12px; margin-bottom: 28px; border-bottom: 2px solid #e0eaf2; }
+        .tab-btn {
+            background: transparent; border: none; padding: 12px 28px; font-size: 1rem; font-weight: 700;
+            color: #4a6f8f; cursor: pointer; border-radius: 40px 40px 0 0; transition: 0.2s;
+            display: inline-flex; align-items: center; gap: 10px;
+        }
+        .tab-btn.active { background: white; color: #1f6392; border-bottom: 3px solid #1f6392; }
+        .tab-content { display: none; animation: fadeSlide 0.25s ease; }
+        .tab-content.active { display: block; }
+        @keyframes fadeSlide { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .upload-bar {
+            background: white; border-radius: 28px; padding: 16px 24px; margin-bottom: 30px;
+            display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+        }
+        .btn-upload {
+            background: #1f6392; color: white; border: none; padding: 10px 24px; border-radius: 40px;
+            font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 10px;
+        }
+        .file-status { background: #eef3fc; padding: 8px 18px; border-radius: 40px; font-size: 0.85rem; }
+        .filters-card {
+            background: white; border-radius: 28px; padding: 18px 24px; margin-bottom: 30px;
+            display: flex; flex-wrap: wrap; gap: 20px; align-items: center; justify-content: space-between;
+        }
+        .filter-group { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+        select, .search-input {
+            padding: 10px 20px; border-radius: 40px; border: 1px solid #cbdde6;
+            font-family: 'Inter', sans-serif; font-weight: 500; min-width: 200px;
+        }
+        .section-title { font-size: 1.5rem; font-weight: 700; margin: 20px 0 18px; display: flex; align-items: center; gap: 12px; color: #1c445e; }
+        .table-container { background: white; border-radius: 28px; overflow: auto; max-height: 600px; box-shadow: 0 8px 20px rgba(0,0,0,0.05); }
+        .data-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+        .data-table th { background: #fafdff; padding: 14px; position: sticky; top: 0; background: #fafdff; font-weight: 700; z-index: 1; }
+        .data-table td { padding: 12px 14px; border-bottom: 1px solid #ecf3f8; }
+        .badge { background: #e2f0f7; padding: 4px 12px; border-radius: 50px; font-size: 0.7rem; font-weight: 700; }
+        .priority-badge { background: #ffecb3; color: #b45f06; }
+        .calendar-grid { background: white; border-radius: 32px; padding: 24px; margin-top: 20px; }
+        .month-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 24px; }
+        .month-card { background: #fff; border-radius: 24px; border: 1px solid #e4edf2; overflow: hidden; }
+        .month-header { background: #eef3fc; padding: 14px; font-weight: 800; font-size: 1rem; }
+        .course-list { padding: 12px; max-height: 340px; overflow-y: auto; }
+        .course-item { font-size: 0.75rem; padding: 8px 6px; border-bottom: 1px solid #ecf3f8; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; border-radius: 12px; }
+        .course-item:hover { background: #fef9e6; }
+        .course-code { font-weight: 800; background: #eef2f9; padding: 2px 8px; border-radius: 30px; }
+        .safety-tag { background: #e67e22; color: white; font-size: 0.6rem; border-radius: 20px; padding: 2px 8px; }
+        footer { margin-top: 40px; text-align: center; font-size: 0.75rem; color: #6c86a3; }
+        .highlight-row { background: #fff2df !important; }
+        @media (max-width: 700px) { body { padding: 16px; } .hero { flex-direction: column; gap: 16px; } }
+    </style>
+</head>
+<body>
+<div class="dashboard-container">
+    <div class="hero">
+        <h1><i class="fas fa-calendar-alt"></i> Plan Estratégico DS Trasnportes Perú<br>Capacitaciones 2027-2030</h1>
+        <div class="hero-stats">
+            <div><span class="number" id="heroCursos">0</span><br>Cursos totales</div>
+            <div><span class="number" id="heroPerfiles">0</span><br>Perfiles</div>
+            <div><span class="number" id="heroPrioritarios">0</span><br>Seguridad/Liderazgo</div>
+        </div>
+    </div>
+
+    <div class="upload-bar">
+        <div>
+            <button class="btn-upload" id="uploadExcelBtn"><i class="fas fa-upload"></i> Subir archivo Excel (cursos.xlsx)</button>
+            <input type="file" id="excelInput" accept=".xlsx, .xls" style="display: none;" />
+        </div>
+        <div class="file-status" id="fileStatus">📂 Cargue el archivo "cursos por perfil total final.xlsx"</div>
+    </div>
+
+    <div class="tabs">
+        <button class="tab-btn active" data-tab="tabCursos"><i class="fas fa-table-list"></i> Catálogo de Cursos</button>
+        <button class="tab-btn" data-tab="tabCronograma"><i class="fas fa-calendar-week"></i> Cronograma Anual</button>
+    </div>
+
+    <div id="tabCursos" class="tab-content active">
+        <div class="filters-card">
+            <div class="filter-group">
+                <label><i class="fas fa-user-tie"></i> Perfil:</label>
+                <select id="perfilSelect"><option value="">-- Todos los perfiles --</option></select>
+                <input type="text" id="searchCurso" class="search-input" placeholder="🔍 Buscar por curso o código...">
+            </div>
+            <div id="resultCount" style="font-weight:500; background:#eef2fa; padding:5px 18px; border-radius:40px;"></div>
+        </div>
+        <div class="section-title"><i class="fas fa-chalkboard-user"></i> Matriz completa de capacitaciones</div>
+        <div class="table-container">
+            <table class="data-table" id="cursosTable">
+                <thead><tr><th>Código</th><th>Curso</th><th>Duración (h)</th><th>Frecuencia</th><th>Modalidad</th><th>Tipo</th><th>Prioridad</th></tr></thead>
+                <tbody id="tableBody">...</tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="tabCronograma" class="tab-content">
+        <div class="filters-card">
+            <div class="filter-group">
+                <label><i class="fas fa-chart-line"></i> Año:</label>
+                <select id="yearPlanSelect" class="year-selector">
+                    <option value="2027">2027</option>
+                    <option value="2028">2028</option>
+                    <option value="2029">2029</option>
+                    <option value="2030" selected>2030</option>
+                </select>
+            </div>
+            <div><i class="fas fa-mouse-pointer"></i> Haz clic en cualquier curso para filtrar por perfil</div>
+        </div>
+        <div class="section-title"><i class="fas fa-calendar-check"></i> Cronograma tentativo (fechas según frecuencia)</div>
+        <div class="calendar-grid" id="calendarContainer">Cargando...</div>
+    </div>
+    <footer>📅 Las fechas se generan según la frecuencia (Anual, Semestral, Trimestral). Los datos se guardan en Firebase y estarán disponibles para todos los usuarios.</footer>
+</div>
+
+<script>
+    // ==================== CONFIGURACIÓN DE FIREBASE ====================
+    // Datos proporcionados por el usuario
+    const firebaseConfig = {
+        apiKey: "AIzaSyD-JmzOFccXIJriS4MKtMwPS42OvmZ08XQ",
+        authDomain: "capacitaciones-dashboard.firebaseapp.com",
+        projectId: "capacitaciones-dashboard",
+        storageBucket: "capacitaciones-dashboard.firebasestorage.app",
+        messagingSenderId: "978075641276",
+        appId: "1:978075641276:web:b81c4e1359dc84168c37b9"
+    };
+    // Inicializar Firebase
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.firestore();
+    const COLLECTION = "capacitaciones";
+    const DOC_ID = "datos_unicos";
+
+    // Variables globales
+    let cursosData = [];
+    let perfilesUnicos = [];
+    let cursosFiltrados = [];
+
+    // Elementos DOM
+    const perfilSelect = document.getElementById('perfilSelect');
+    const searchInput = document.getElementById('searchCurso');
+    const tableBody = document.getElementById('tableBody');
+    const resultCountSpan = document.getElementById('resultCount');
+    const calendarContainer = document.getElementById('calendarContainer');
+    const yearPlanSelect = document.getElementById('yearPlanSelect');
+    const heroCursos = document.getElementById('heroCursos');
+    const heroPerfiles = document.getElementById('heroPerfiles');
+    const heroPrioritarios = document.getElementById('heroPrioritarios');
+    const fileStatusDiv = document.getElementById('fileStatus');
+    const uploadBtn = document.getElementById('uploadExcelBtn');
+    const fileInput = document.getElementById('excelInput');
+
+    // Helper: extraer horas numéricas
+    function extractHours(durationStr) {
+        if (!durationStr) return 0;
+        const match = durationStr.toString().match(/(\d+(?:\.\d+)?)/);
+        return match ? parseFloat(match[1]) : 0;
+    }
+
+    // Determinar si un curso es prioritario (liderazgo/seguridad)
+    function isPriorityCourse(curso) {
+        const texto = (curso.curso + " " + curso.tipo).toLowerCase();
+        const keywords = ["liderazgo", "preventivo", "seguridad", "sst", "salud", "higiene", "emergencia", "fatiga", "iso 39001", "iso 45001", "seguridad vial", "prevencion de riesgos", "brigada", "cultura cero accidentes", "salud mental"];
+        return keywords.some(kw => texto.includes(kw));
+    }
+
+    function escapeHtml(str) { if(!str) return ""; return str.replace(/[&<>]/g, m => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[m])); }
+
+    // Guardar en Firebase
+    async function guardarEnFirebase(cursos, perfiles) {
+        try {
+            await db.collection(COLLECTION).doc(DOC_ID).set({
+                cursos: cursos,
+                perfiles: perfiles,
+                fechaActualizacion: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            fileStatusDiv.innerHTML = `<i class="fas fa-cloud-upload-alt"></i> Datos guardados en la nube (${cursos.length} cursos).`;
+        } catch (error) {
+            console.error("Error al guardar en Firebase:", error);
+            fileStatusDiv.innerHTML = `<i class="fas fa-exclamation-triangle"></i> Error al guardar en la nube: ${error.message}`;
+        }
+    }
+
+    // Cargar desde Firebase
+    async function cargarDesdeFirebase() {
+        try {
+            const docRef = db.collection(COLLECTION).doc(DOC_ID);
+            const docSnap = await docRef.get();
+            if (docSnap.exists) {
+                const data = docSnap.data();
+                cursosData = data.cursos;
+                perfilesUnicos = data.perfiles;
+                fileStatusDiv.innerHTML = `<i class="fas fa-cloud-download-alt"></i> Datos cargados desde la nube (${cursosData.length} cursos).`;
+                return true;
+            } else {
+                fileStatusDiv.innerHTML = `📂 No hay datos previos. Suba un archivo Excel para comenzar.`;
+                return false;
+            }
+        } catch (error) {
+            console.error("Error al cargar desde Firebase:", error);
+            fileStatusDiv.innerHTML = `<i class="fas fa-exclamation-triangle"></i> Error al cargar datos de la nube: ${error.message}`;
+            return false;
+        }
+    }
+
+    // Procesar el archivo Excel
+    function processExcel(dataBuffer) {
+        try {
+            const workbook = XLSX.read(dataBuffer, { type: 'array' });
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: "" });
+            if (!rows.length) throw new Error("El archivo no contiene datos");
+
+            const nuevosCursos = [];
+            for (let row of rows) {
+                const getVal = (keys) => {
+                    for (let k of keys) {
+                        if (row[k] !== undefined && row[k] !== null && row[k] !== "") return row[k];
+                        const found = Object.keys(row).find(key => key.toLowerCase().trim() === k.toLowerCase().trim());
+                        if (found && row[found] !== undefined) return row[found];
+                    }
+                    return "";
+                };
+                let codigo = getVal(["Código de curso", "Código", "Codigo curso"]);
+                let curso = getVal(["Curso", "Nombre del curso"]);
+                let perfil = getVal(["Perfil de puesto", "Perfil puesto", "Perfil"]);
+                let duracionRaw = getVal(["Duración Horas", "Duración", "Horas"]);
+                let frecuencia = getVal(["Frecuencia"]);
+                let modalidad = getVal(["Modalidad"]);
+                let tipo = getVal(["Tipo"]);
+                if (!codigo && !curso) continue;
+                nuevosCursos.push({
+                    codigo: codigo || "---",
+                    curso: curso || "Sin título",
+                    perfil: perfil || "General",
+                    duracionHoras: extractHours(duracionRaw),
+                    frecuencia: frecuencia || "Anual",
+                    modalidad: modalidad || "No especificada",
+                    tipo: tipo || "General",
+                });
+            }
+            if (nuevosCursos.length === 0) throw new Error("No se encontraron cursos válidos");
+            
+            cursosData = nuevosCursos;
+            perfilesUnicos = [...new Set(cursosData.map(c => c.perfil))].sort();
+            
+            // Guardar en Firebase y luego actualizar interfaz
+            guardarEnFirebase(cursosData, perfilesUnicos).then(() => {
+                actualizarEstadisticas();
+                cargarSelectPerfiles();
+                aplicarFiltros();
+            });
+            fileStatusDiv.innerHTML = `<i class="fas fa-check-circle"></i> Archivo procesado: ${cursosData.length} cursos. Guardando en la nube...`;
+        } catch (err) {
+            console.error(err);
+            fileStatusDiv.innerHTML = `<i class="fas fa-exclamation-triangle"></i> Error: ${err.message}`;
+            cursosData = [];
+        }
+    }
+
+    function actualizarEstadisticas() {
+        const totalCursos = cursosData.length;
+        const totalPerfiles = perfilesUnicos.length;
+        const totalPrior = cursosData.filter(c => isPriorityCourse(c)).length;
+        heroCursos.innerText = totalCursos;
+        heroPerfiles.innerText = totalPerfiles;
+        heroPrioritarios.innerText = totalPrior;
+    }
+
+    function cargarSelectPerfiles() {
+        perfilSelect.innerHTML = '<option value="">-- Todos los perfiles --</option>' + 
+            perfilesUnicos.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)}</option>`).join('');
+    }
+
+    function renderTabla(cursos) {
+        if (!cursos.length) { tableBody.innerHTML = '<tr><td colspan="7">No hay cursos con estos filtros</td></tr>'; return; }
+        tableBody.innerHTML = cursos.map(c => `
+            <tr data-perfil="${escapeHtml(c.perfil)}" data-codigo="${escapeHtml(c.codigo)}">
+                <td><strong>${escapeHtml(c.codigo)}</strong></td>
+                <td>${escapeHtml(c.curso)}</td>
+                <td>${c.duracionHoras}h</td>
+                <td><span class="badge">${escapeHtml(c.frecuencia)}</span></td>
+                <td>${escapeHtml(c.modalidad)}</td>
+                <td>${escapeHtml(c.tipo)}</td>
+                <td>${isPriorityCourse(c) ? '<span class="badge priority-badge"><i class="fas fa-star"></i> Alta Prioridad</span>' : '<span class="badge">General</span>'}</td>
+             </tr>
+        `).join('');
+        resultCountSpan.innerText = `${cursos.length} cursos (${cursos.filter(isPriorityCourse).length} prioritarios)`;
+    }
+
+    function aplicarFiltros() {
+        const perfilSel = perfilSelect.value;
+        const busqueda = searchInput.value.trim().toLowerCase();
+        let filtrados = cursosData;
+        if (perfilSel) filtrados = filtrados.filter(c => c.perfil === perfilSel);
+        if (busqueda) filtrados = filtrados.filter(c => c.curso.toLowerCase().includes(busqueda) || c.codigo.toLowerCase().includes(busqueda));
+        cursosFiltrados = filtrados;
+        renderTabla(cursosFiltrados);
+        if (document.getElementById('tabCronograma').classList.contains('active')) renderCronograma();
+    }
+
+    // Generar fecha aleatoria dentro de un rango de meses
+    function randomDateInRange(year, startMonth, endMonth) {
+        const start = new Date(year, startMonth, 1);
+        const end = new Date(year, endMonth + 1, 0);
+        const randomTime = start.getTime() + Math.random() * (end.getTime() - start.getTime());
+        return new Date(randomTime);
+    }
+
+    // Generar fechas según frecuencia con aleatoriedad
+    function generarFechas(frecuencia, year) {
+        const f = frecuencia.toLowerCase();
+        const fechas = [];
+        if (f === "anual") {
+            fechas.push(randomDateInRange(year, 2, 10));
+        } else if (f === "semestral") {
+            fechas.push(randomDateInRange(year, 0, 5));
+            fechas.push(randomDateInRange(year, 6, 11));
+        } else if (f === "trimestral") {
+            fechas.push(randomDateInRange(year, 0, 2));
+            fechas.push(randomDateInRange(year, 3, 5));
+            fechas.push(randomDateInRange(year, 6, 8));
+            fechas.push(randomDateInRange(year, 9, 11));
+        } else {
+            fechas.push(randomDateInRange(year, 2, 10));
+        }
+        return fechas;
+    }
+
+    function renderCronograma() {
+        if (!cursosFiltrados.length && cursosData.length) var cursosBase = cursosData;
+        else if (cursosFiltrados.length) var cursosBase = cursosFiltrados;
+        else { calendarContainer.innerHTML = '<div class="empty-calendar">Cargue un archivo o espere a que se carguen los datos.</div>'; return; }
+        const year = parseInt(yearPlanSelect.value, 10);
+        const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+        const eventos = Array(12).fill().map(() => []);
+        for (let curso of cursosBase) {
+            const fechas = generarFechas(curso.frecuencia, year);
+            for (let fecha of fechas) {
+                eventos[fecha.getMonth()].push({ ...curso, fechaObj: fecha, dia: fecha.getDate() });
+            }
+        }
+        for (let i = 0; i < 12; i++) eventos[i].sort((a,b) => a.fechaObj - b.fechaObj);
+        let html = `<div style="margin-bottom:16px;"><i class="fas fa-chart-simple"></i> Año ${year} · Fechas aleatorias respetando frecuencia</div><div class="month-grid">`;
+        for (let i = 0; i < 12; i++) {
+            html += `<div class="month-card">
+                <div class="month-header"><i class="far fa-calendar-alt"></i> ${meses[i]} ${year}</div>
+                <div class="course-list">`;
+            if (eventos[i].length === 0) {
+                html += `<div style="color:#b0c7da; padding:12px;">Sin cursos programados</div>`;
+            } else {
+                eventos[i].forEach(ev => {
+                    const prior = isPriorityCourse(ev);
+                    html += `<div class="course-item" data-perfil="${escapeHtml(ev.perfil)}" data-codigo="${escapeHtml(ev.codigo)}">
+                        <span class="course-code">${escapeHtml(ev.codigo)}</span>
+                        <span style="flex:1; font-weight:500;">${escapeHtml(ev.curso)}</span>
+                        <span style="background:#eef3fa; border-radius:20px; padding:2px 8px;">📅 ${ev.dia} ${meses[i]}</span>
+                        ${prior ? '<span class="safety-tag"><i class="fas fa-shield-alt"></i> Prioridad</span>' : ''}
+                        <span class="click-hint"><i class="fas fa-mouse-pointer"></i> filtrar</span>
+                    </div>`;
+                });
+            }
+            html += `</div></div>`;
+        }
+        html += `</div><div style="margin-top:16px; background:#eef3fc; border-radius:28px; padding:12px; text-align:center;">✨ <strong>Click en cualquier curso</strong> → cambia a la pestaña "Catálogo" y filtra por perfil, resaltando los cursos relacionados.</div>`;
+        calendarContainer.innerHTML = html;
+
+        // Agregar eventos click a los items del cronograma
+        document.querySelectorAll('.course-item').forEach(el => {
+            el.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const perfil = el.getAttribute('data-perfil');
+                if (perfil) {
+                    document.querySelector('.tab-btn[data-tab="tabCursos"]').click();
+                    setTimeout(() => {
+                        perfilSelect.value = perfil;
+                        searchInput.value = '';
+                        aplicarFiltros();
+                        // Resaltar filas de ese perfil en la tabla
+                        const filas = document.querySelectorAll('#cursosTable tbody tr');
+                        filas.forEach(row => row.classList.remove('highlight-row'));
+                        filas.forEach(row => {
+                            if (row.getAttribute('data-perfil') === perfil) {
+                                row.classList.add('highlight-row');
+                                row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }
+                        });
+                    }, 100);
+                }
+            });
+        });
+    }
+
+    // Inicializar eventos y cargar datos locales
+    async function init() {
+        // Intentar cargar datos guardados en Firebase
+        const datosExistentes = await cargarDesdeFirebase();
+        if (datosExistentes) {
+            actualizarEstadisticas();
+            cargarSelectPerfiles();
+            aplicarFiltros();
+            renderCronograma();
+        } else {
+            // Sin datos, mostrar mensaje de carga
+            tableBody.innerHTML = '<tr><td colspan="7">📂 Suba el archivo Excel para visualizar la matriz completa</td></tr>';
+            calendarContainer.innerHTML = '<div class="empty-calendar">Suba el archivo Excel para generar el cronograma anual.</div>';
+        }
+
+        // Eventos
+        uploadBtn.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => {
+            const file = e.target.files[0];
+            if (!file) return;
+            fileStatusDiv.innerHTML = `<i class="fas fa-spinner fa-pulse"></i> Procesando ${file.name} ...`;
+            const reader = new FileReader();
+            reader.onload = (evt) => {
+                const data = new Uint8Array(evt.target.result);
+                processExcel(data);
+                aplicarFiltros();
+                renderCronograma();
+            };
+            reader.onerror = () => fileStatusDiv.innerHTML = `<i class="fas fa-times-circle"></i> Error al leer el archivo`;
+            reader.readAsArrayBuffer(file);
+        });
+
+        perfilSelect.addEventListener('change', () => aplicarFiltros());
+        searchInput.addEventListener('input', () => aplicarFiltros());
+        yearPlanSelect.addEventListener('change', () => {
+            if (document.getElementById('tabCronograma').classList.contains('active')) renderCronograma();
+        });
+
+        // Pestañas
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const tabId = btn.getAttribute('data-tab');
+                document.querySelectorAll('.tab-content').forEach(tab => tab.classList.remove('active'));
+                document.getElementById(tabId).classList.add('active');
+                document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                if (tabId === 'tabCronograma') renderCronograma();
+            });
+        });
+    }
+
+    init();
+</script>
+</body>
+</html>
